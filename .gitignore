@@ -1,0 +1,5 @@
+data/
+.venv/
+russian_fio_model/
+pii_ner_model/
+
