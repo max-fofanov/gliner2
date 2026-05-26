@@ -16,8 +16,10 @@ from typing import Any
 from gliner2 import GLiNER2
 
 try:
+    from data import load_jsonl
     from pii_schema import PII_LABELS
 except ImportError:
+    from scripts.data import load_jsonl
     from scripts.pii_schema import PII_LABELS
 
 
@@ -40,22 +42,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto", help="Inference device.")
     parser.add_argument("--output-json", help="Optional path to write the metrics JSON.")
     return parser.parse_args()
-
-
-def load_jsonl(path: Path, max_samples: int = -1) -> list[dict[str, Any]]:
-    rows = []
-    with path.open(encoding="utf-8") as f:
-        for line_no, line in enumerate(f, start=1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"Invalid JSON on {path}:{line_no}: {exc}") from exc
-            if max_samples > 0 and len(rows) >= max_samples:
-                break
-    return rows
 
 
 def infer_labels(rows: list[dict[str, Any]]) -> list[str]:
@@ -239,7 +225,7 @@ def batched_predict(
 def main() -> None:
     args = parse_args()
     val_path = Path(args.val_data)
-    rows = load_jsonl(val_path, args.max_samples)
+    rows = load_jsonl(val_path, max_samples=args.max_samples)
     if not rows:
         raise ValueError(f"No validation examples found in {val_path}")
 

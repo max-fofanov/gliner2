@@ -1,0 +1,37 @@
+model:
+  name: hivetrace/gliner-guard-uniencoder
+
+data:
+  train_data: data/russian_fio_clean_train.jsonl
+  val_data: data/russian_fio_clean_val.jsonl
+  include_full_schema: true
+  unknown_label_policy: error
+
+training:
+  output_dir: ru_med_pii_gliner2
+  experiment_name: ru_med_pii
+  num_epochs: 5
+  batch_size: 16
+  encoder_lr: 1.0e-5
+  task_lr: 5.0e-4
+  warmup_ratio: 0.1
+  scheduler_type: cosine
+  fp16: true
+  eval_strategy: epoch
+  save_best: true
+  early_stopping: true
+  early_stopping_patience: 3
+
+lora:
+  enabled: true
+  r: 8
+  alpha: 16.0
+  dropout: 0.0
+  use_dora: false
+  target_modules:
+    - encoder
+    - span_rep
+    - classifier
+    - count_embed
+    - count_pred
+  save_adapter_only: true
