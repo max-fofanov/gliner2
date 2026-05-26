@@ -1,0 +1,55 @@
+model:
+  name: hivetrace/gliner-guard-uniencoder
+
+data:
+  train_data: data/russian_fio_clean_train.jsonl
+  val_data: data/russian_fio_clean_val.jsonl
+  include_full_schema: true
+  unknown_label_policy: error
+  validate: true
+  print_stats: true
+  normalized_cache_dir: data/processed
+  stats_dir: data/processed/stats
+
+training:
+  output_dir: runs/full_finetune_gold
+  experiment_name: full_finetune_gold
+  num_epochs: 10
+  batch_size: 16
+  eval_batch_size: 8
+  gradient_accumulation_steps: 1
+  encoder_lr: 5.0e-6
+  task_lr: 1.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.05
+  scheduler_type: cosine
+  fp16: true
+  bf16: false
+  eval_strategy: epoch
+  save_best: true
+  save_total_limit: 3
+  metric_for_best: eval_loss
+  greater_is_better: false
+  early_stopping: true
+  early_stopping_patience: 3
+  logging_steps: 10
+  num_workers: 4
+  seed: 42
+  validate_data: true
+
+eval:
+  batch_size: 8
+  thresholds: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+  selection_metric: entity_exact.f1
+  max_samples: -1
+  device: auto
+  suites:
+    clean: data/russian_fio_clean_val.jsonl
+    general: data/russian_fio_val.jsonl
+
+tensorboard:
+  enabled: true
+
+lora:
+  enabled: false
+  save_adapter_only: true

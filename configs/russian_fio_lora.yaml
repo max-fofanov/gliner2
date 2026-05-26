@@ -6,6 +6,9 @@ data:
   val_data: data/russian_fio_clean_val.jsonl
   include_full_schema: true
   unknown_label_policy: error
+  print_stats: true
+  normalized_cache_dir: data/processed
+  stats_dir: data/processed/stats
 
 training:
   output_dir: ru_med_pii_gliner2
@@ -14,27 +17,32 @@ training:
   batch_size: 16
   encoder_lr: 1.0e-5
   task_lr: 5.0e-4
-  warmup_ratio: 0.1
   scheduler_type: cosine
-  fp16: true
   eval_strategy: epoch
-  save_best: true
   early_stopping: true
-  early_stopping_patience: 3
+  logging_steps: 10
+
+eval:
+  batch_size: 8
+  thresholds: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+  selection_metric: entity_exact.f1
+  max_samples: -1
+  device: auto
+  suites:
+    clean: data/russian_fio_clean_val.jsonl
+    general: data/russian_fio_val.jsonl
 
 tensorboard:
   enabled: true
 
 lora:
   enabled: true
-  r: 8
-  alpha: 16.0
-  dropout: 0.0
-  use_dora: false
+  r: 16
+  alpha: 32.0
+  dropout: 0.05
   target_modules:
     - encoder
     - span_rep
     - classifier
     - count_embed
     - count_pred
-  save_adapter_only: true

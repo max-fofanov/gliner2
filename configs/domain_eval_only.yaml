@@ -1,0 +1,41 @@
+model:
+  name: hivetrace/gliner-guard-uniencoder
+
+data:
+  train_data: data/russian_fio_clean_train.jsonl
+  val_data: data/russian_fio_clean_val.jsonl
+  include_full_schema: true
+  unknown_label_policy: error
+  validate: true
+  print_stats: false
+
+training:
+  output_dir: ru_med_pii_gliner2
+  experiment_name: domain_eval_only
+  num_epochs: 1
+  batch_size: 16
+  eval_batch_size: 8
+  encoder_lr: 1.0e-5
+  task_lr: 5.0e-4
+  fp16: true
+  eval_strategy: epoch
+
+eval:
+  model: gliner_guard_russian_fio/best
+  batch_size: 8
+  thresholds: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+  selection_metric: entity_exact.f1
+  max_samples: -1
+  device: auto
+  suites:
+    clean: data/russian_fio_clean_val.jsonl
+    general: data/russian_fio_val.jsonl
+    # Add manually labeled domain data here when available:
+    # domain: data/manual_domain_val.jsonl
+
+tensorboard:
+  enabled: false
+
+lora:
+  enabled: false
+  save_adapter_only: true

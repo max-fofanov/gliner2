@@ -222,32 +222,58 @@ def batched_predict(
     return predictions
 
 
-def main() -> None:
-    args = parse_args()
-    val_path = Path(args.val_data)
-    rows = load_jsonl(val_path, max_samples=args.max_samples)
+def evaluate_model_on_file(
+    *,
+    model_path: str,
+    val_data: str | Path,
+    labels: list[str] | None = None,
+    threshold: float = 0.5,
+    batch_size: int = 8,
+    max_samples: int = -1,
+    max_len: int | None = None,
+    device: str = "auto",
+) -> dict[str, Any]:
+    val_path = Path(val_data)
+    rows = load_jsonl(val_path, max_samples=max_samples)
     if not rows:
         raise ValueError(f"No validation examples found in {val_path}")
 
-    labels = args.labels or PII_LABELS
-    if not labels:
+    resolved_labels = labels or PII_LABELS
+    if not resolved_labels:
+        resolved_labels = infer_labels(rows)
+    if not resolved_labels:
         raise ValueError("No labels provided or found in validation data.")
 
-    model = GLiNER2.from_pretrained(args.model)
-    maybe_move_model(model, args.device)
+    model = GLiNER2.from_pretrained(model_path)
+    maybe_move_model(model, device)
 
     predictions = batched_predict(
         model=model,
         rows=rows,
-        labels=labels,
+        labels=resolved_labels,
+        batch_size=batch_size,
+        threshold=threshold,
+        max_len=max_len,
+    )
+    metrics = evaluate(rows, predictions, resolved_labels)
+    metrics["model"] = model_path
+    metrics["val_data"] = str(val_path)
+    metrics["threshold"] = threshold
+    return metrics
+
+
+def main() -> None:
+    args = parse_args()
+    metrics = evaluate_model_on_file(
+        model_path=args.model,
+        val_data=args.val_data,
+        labels=args.labels,
         batch_size=args.batch_size,
         threshold=args.threshold,
         max_len=args.max_len,
+        max_samples=args.max_samples,
+        device=args.device,
     )
-    metrics = evaluate(rows, predictions, labels)
-    metrics["model"] = args.model
-    metrics["val_data"] = str(val_path)
-    metrics["threshold"] = args.threshold
 
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
 

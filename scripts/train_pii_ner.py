@@ -2,19 +2,21 @@
 """Train GLiNER2 for PII NER."""
 
 import argparse
+from pathlib import Path
 
 from gliner2 import GLiNER2
+from gliner2.training.data import TrainingDataset
 
 try:
-    from config import load_yaml_config, validate_config, DEFAULT_LORA_TARGET_MODULES
-    from data import load_pii_records
+    from config import build_training_config, load_yaml_config, validate_config
+    from data import prepare_pii_dataset
     from pii_schema import PII_LABELS
-    from tb_trainer import TBGLiNER2Trainer, TBTrainingConfig
+    from tb_trainer import TBGLiNER2Trainer
 except ImportError:
-    from scripts.config import load_yaml_config, validate_config, DEFAULT_LORA_TARGET_MODULES
-    from scripts.data import load_pii_records
+    from scripts.config import build_training_config, load_yaml_config, validate_config
+    from scripts.data import prepare_pii_dataset
     from scripts.pii_schema import PII_LABELS
-    from scripts.tb_trainer import TBGLiNER2Trainer, TBTrainingConfig
+    from scripts.tb_trainer import TBGLiNER2Trainer
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,65 +29,75 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
-    args = parse_args()
-    config = load_yaml_config(args.config)
+def default_cache_path(input_path: str | Path, cache_dir: str | Path) -> Path:
+    path = Path(input_path)
+    return Path(cache_dir) / f"{path.stem}.normalized{path.suffix or '.jsonl'}"
+
+
+def prepare_training_inputs(config: dict) -> tuple[TrainingDataset, TrainingDataset | None]:
+    data_config = config["data"]
+    training_config = config["training"]
+    include_all_labels = data_config.get("include_full_schema", True)
+    validate_data = training_config.get("validate_data", True)
+    print_stats = data_config.get("print_stats", False)
+    cache_dir = data_config.get("normalized_cache_dir")
+    stats_dir = data_config.get("stats_dir")
+
+    train_cache_path = default_cache_path(data_config["train_data"], cache_dir) if cache_dir else None
+    train_stats_path = (
+        Path(stats_dir) / f"{Path(data_config['train_data']).stem}.stats.json" if stats_dir else None
+    )
+    train_data = prepare_pii_dataset(
+        data_config["train_data"],
+        include_all_labels=include_all_labels,
+        unknown_label_policy=data_config["unknown_label_policy"],
+        validate=validate_data,
+        print_stats=print_stats,
+        cache_path=train_cache_path,
+        stats_path=train_stats_path,
+    )
+
+    eval_data = None
+    if data_config.get("val_data"):
+        val_cache_path = default_cache_path(data_config["val_data"], cache_dir) if cache_dir else None
+        val_stats_path = (
+            Path(stats_dir) / f"{Path(data_config['val_data']).stem}.stats.json" if stats_dir else None
+        )
+        eval_data = prepare_pii_dataset(
+            data_config["val_data"],
+            include_all_labels=include_all_labels,
+            unknown_label_policy=data_config["unknown_label_policy"],
+            validate=validate_data,
+            print_stats=print_stats,
+            cache_path=val_cache_path,
+            stats_path=val_stats_path,
+        )
+
+    return train_data, eval_data
+
+
+def train_from_config(config: dict) -> None:
     validate_config(config)
 
     data_config = config["data"]
     model_config = config["model"]
-    training_config = config["training"]
-    lora_config = config["lora"]
 
-    include_all_labels = data_config.get("include_full_schema", True)
-    train_data = load_pii_records(
-        data_config["train_data"],
-        include_all_labels=include_all_labels,
-        unknown_label_policy=data_config["unknown_label_policy"],
-    )
-    eval_data = (
-        load_pii_records(
-            data_config["val_data"],
-            include_all_labels=include_all_labels,
-            unknown_label_policy=data_config["unknown_label_policy"],
-        )
-        if data_config.get("val_data")
-        else None
-    )
+    train_data, eval_data = prepare_training_inputs(config)
 
-    if include_all_labels:
+    if data_config.get("include_full_schema", True):
         print(f"Training with full PII schema ({len(PII_LABELS)} labels): {', '.join(PII_LABELS)}")
 
-    tb_config = config.get("tensorboard", {})
-
     model = GLiNER2.from_pretrained(model_config["name"])
-    trainer_config = TBTrainingConfig(
-        output_dir=training_config["output_dir"],
-        experiment_name=training_config.get("experiment_name", "pii_ner"),
-        num_epochs=training_config.get("num_epochs", 3),
-        batch_size=training_config.get("batch_size", 8),
-        encoder_lr=training_config.get("encoder_lr", 1e-5),
-        task_lr=training_config.get("task_lr", 5e-4),
-        warmup_ratio=training_config.get("warmup_ratio", 0.1),
-        scheduler_type=training_config.get("scheduler_type", "linear"),
-        fp16=training_config.get("fp16", False),
-        eval_strategy=training_config.get("eval_strategy", "steps"),
-        save_best=training_config.get("save_best", True),
-        early_stopping=training_config.get("early_stopping", False),
-        early_stopping_patience=training_config.get("early_stopping_patience", 3),
-        use_lora=lora_config.get("enabled", False),
-        lora_r=lora_config.get("r", 16),
-        lora_alpha=lora_config.get("alpha", 32.0),
-        lora_dropout=lora_config.get("dropout", 0.0),
-        lora_use_dora=lora_config.get("use_dora", False),
-        lora_target_modules=lora_config.get("target_modules", DEFAULT_LORA_TARGET_MODULES),
-        save_adapter_only=lora_config.get("save_adapter_only", True),
-        report_to_tensorboard=tb_config.get("enabled", True),
-        tensorboard_log_dir=tb_config.get("log_dir"),
-    )
+    trainer_config = build_training_config(config)
 
     trainer = TBGLiNER2Trainer(model, trainer_config)
     trainer.train(train_data=train_data, eval_data=eval_data)
+
+
+def main() -> None:
+    args = parse_args()
+    config = load_yaml_config(args.config)
+    train_from_config(config)
 
 
 if __name__ == "__main__":
