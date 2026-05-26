@@ -4,16 +4,17 @@
 import argparse
 
 from gliner2 import GLiNER2
-from gliner2.training.trainer import GLiNER2Trainer, TrainingConfig
 
 try:
     from config import load_yaml_config, validate_config, DEFAULT_LORA_TARGET_MODULES
     from data import load_pii_records
     from pii_schema import PII_LABELS
+    from tb_trainer import TBGLiNER2Trainer, TBTrainingConfig
 except ImportError:
     from scripts.config import load_yaml_config, validate_config, DEFAULT_LORA_TARGET_MODULES
     from scripts.data import load_pii_records
     from scripts.pii_schema import PII_LABELS
+    from scripts.tb_trainer import TBGLiNER2Trainer, TBTrainingConfig
 
 
 def parse_args() -> argparse.Namespace:
@@ -55,8 +56,10 @@ def main() -> None:
     if include_all_labels:
         print(f"Training with full PII schema ({len(PII_LABELS)} labels): {', '.join(PII_LABELS)}")
 
+    tb_config = config.get("tensorboard", {})
+
     model = GLiNER2.from_pretrained(model_config["name"])
-    trainer_config = TrainingConfig(
+    trainer_config = TBTrainingConfig(
         output_dir=training_config["output_dir"],
         experiment_name=training_config.get("experiment_name", "pii_ner"),
         num_epochs=training_config.get("num_epochs", 3),
@@ -77,9 +80,11 @@ def main() -> None:
         lora_use_dora=lora_config.get("use_dora", False),
         lora_target_modules=lora_config.get("target_modules", DEFAULT_LORA_TARGET_MODULES),
         save_adapter_only=lora_config.get("save_adapter_only", True),
+        report_to_tensorboard=tb_config.get("enabled", True),
+        tensorboard_log_dir=tb_config.get("log_dir"),
     )
 
-    trainer = GLiNER2Trainer(model, trainer_config)
+    trainer = TBGLiNER2Trainer(model, trainer_config)
     trainer.train(train_data=train_data, eval_data=eval_data)
 
 

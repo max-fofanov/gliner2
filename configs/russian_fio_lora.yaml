@@ -22,6 +22,9 @@ training:
   early_stopping: true
   early_stopping_patience: 3
 
+tensorboard:
+  enabled: true
+
 lora:
   enabled: true
   r: 8

@@ -22,6 +22,10 @@ training:
   early_stopping: true
   early_stopping_patience: 3
 
+tensorboard:
+  enabled: true
+  # log_dir: runs/ru_med_pii  # optional, defaults to <output_dir>/logs/tb_<experiment_name>_<timestamp>
+
 lora:
   enabled: false
   r: 8
